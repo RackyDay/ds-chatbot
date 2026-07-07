@@ -1,32 +1,23 @@
 import pickle
+import regex
+
+PAT = regex.compile(r"'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+")
 
 def get_pair_frequencies(corpus):
 
     frequencies = {}
 
-    for i in range(len(corpus) - 1):
-        pair = (corpus[i], corpus[i+1])
-        
-        if pair not in frequencies:
-            frequencies[pair] = 1
-        else:
-            frequencies[pair] +=1
+    for chunk in corpus:
+        for i in range(len(chunk) - 1):
+
+            pair = (chunk[i], chunk[i+1])
+
+            if pair not in frequencies:
+                frequencies[pair] = 1
+            else:
+                frequencies[pair] +=1
     
     return frequencies
-
-def update_corpus(corpus, merges):
-    new_corpus = []
-    i = 0
-
-    while i < len(corpus):
-        if i < len(corpus) - 1 and (corpus[i], corpus[i+1]) in merges:
-            new_corpus.append(merges[(corpus[i], corpus[i+1])])
-            i +=2
-        else:
-            new_corpus.append(corpus[i])
-            i +=1
-    
-    return new_corpus
 
 def byte_pair_encode(training_text_filepath, vocab_size):
 
@@ -35,26 +26,27 @@ def byte_pair_encode(training_text_filepath, vocab_size):
 
     with open(training_text_filepath, "r", encoding="utf-8") as file:
         training_text = file.read()
-
-    for code_point in training_text:
-        vocabulary.add(code_point)
-        corpus.append(code_point)
     
-    merge_dict = {}
+    chunks = PAT.findall(training_text)
+
+    for chunk in chunks:
+        corpus.append(list(chunk))
+        for code_point in chunk:
+            vocabulary.add(code_point)
+
     merge_rules = []
-    while len(vocabulary) <= vocab_size:
+    while len(vocabulary) < vocab_size:
 
         frequencies = get_pair_frequencies(corpus)
         highest_frequency = max(frequencies, key=frequencies.get)
 
         new_token = highest_frequency[0] + highest_frequency[1]
-
-        merge_dict[highest_frequency] = new_token
         merge_rules.append(((highest_frequency[0], highest_frequency[1]), new_token))
 
         vocabulary.add(new_token)
-        
-        corpus = update_corpus(corpus, merge_dict)
+        print(f"new token minted: {new_token}")
+
+        corpus = apply_merge(corpus, highest_frequency, new_token)
     
     vocabulary = sorted(vocabulary)
     
@@ -67,31 +59,36 @@ def byte_pair_encode(training_text_filepath, vocab_size):
     
     return vocabulary, merge_rules, token_to_id, id_to_token
 
-def decode(ids: list[int], id_to_token: dict):
-    return "".join(id_to_token[id] for id in ids)
-
 def apply_merge(corpus, pair, merged):
     new_corpus = []
-    i = 0
 
-    while i < len(corpus):
-        if i < len(corpus) - 1 and (corpus[i], corpus[i + 1]) == pair:
-            new_corpus.append(merged)
-            i += 2
-        else:
-            new_corpus.append(corpus[i])
-            i += 1
+    for chunk in corpus:
+        new_chunk = []
+        c = 0
+        while c < len(chunk):
+            if c < len(chunk) - 1 and (chunk[c], chunk[c + 1]) == pair:
+                new_chunk.append(merged)
+                c += 2
+            else:
+                new_chunk.append(chunk[c])
+                c += 1
+        new_corpus.append(new_chunk)
 
     return new_corpus
 
 def encode(string, merge_rules, token_to_id):
 
-    corpus = list(string)
+    chunks = PAT.findall(string)
+    corpus = [list(chunk) for chunk in chunks]
 
     for pair, merged in merge_rules:
         corpus = apply_merge(corpus, pair, merged)
-    
-    return [token_to_id[token] for token in corpus]
+
+    tokens = [token for chunk in corpus for token in chunk]
+    return [token_to_id[token] for token in tokens]
+
+def decode(ids: list[int], id_to_token: dict):
+    return "".join(id_to_token[id] for id in ids)
 
 def save_tokenizer(vocabulary, merge_rules, token_to_id, id_to_token):
 
@@ -116,8 +113,3 @@ def load_tokenizer(tokenizer_file):
     id_to_token = tokenizer["id_to_token"]
 
     return vocabulary, merge_rules, token_to_id, id_to_token
-
-vocab_size = 5000
-training_filepath = "tokenizer_train.txt"
-
-save_tokenizer(*byte_pair_encode(training_filepath, vocab_size))

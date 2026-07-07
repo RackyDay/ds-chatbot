@@ -219,6 +219,6 @@ __marimo__/
 
 # DS-Chatbot
 tokenizer.pkl
-tokenizer_train.txt
+/data
 
 
