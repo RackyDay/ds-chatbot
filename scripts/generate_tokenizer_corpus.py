@@ -4,7 +4,7 @@ import random
 CLEAN_DIR = Path("data/cleaned")
 OUT_FILE = Path("data/tokenizer_corpus.txt")
 
-NUM_BOOKS = 15
+NUM_BOOKS = 100
 
 files = list(CLEAN_DIR.glob("*.txt"))
 
